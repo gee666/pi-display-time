@@ -32,7 +32,10 @@ provider payload hooks, compaction, and actionable settlement continuation.
 ## Weak points
 Final settlement differs from `agent_end`: retries, compaction, and continuations
 must not split totals. Final abort flags must override earlier completed outcomes.
-Session replacement/tree navigation must clear live state and restore branch mode.
+Session replacement/tree navigation and SDK reload's `session_start` must clear
+live state and restore branch mode. Unstarted Esc-aborted calls have persisted
+results but no execution timing; they must not invent timed calls. Widget renders
+create fresh arrays and never mutate TUI-owned cached/readonly render arrays.
 Live state cannot survive restart. Large batches create one line per active call.
 Interactive terminal repainting, real transport retries/overflow, RPC transport,
 and in-process session replacement are not covered by the CLI e2e test.
@@ -46,6 +49,8 @@ interruption, unknown starts, duplicate events, and compact duration formatting.
 and real TUI utilities with a mocked host: immediate/ticking/removable live lines,
 compact/expanded history, branch modes, non-TUI safety, cleanup, and settlement.
 The concurrent interruption scenario protects low-noise history and abort totals.
+Pi 1.6.0 regressions cover unstarted aborted results and reload-style session start;
+these are mocked lifecycle checks, not real SDK/RPC transport tests.
 `tests/cli.e2e.mjs` loads the actual extension in global Pi JSON CLI processes,
 protecting nested success/failure grouping, persisted result ordering, one summary
 across continuations, off-mode recording, restart/resume, and compaction.

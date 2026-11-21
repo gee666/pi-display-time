@@ -292,6 +292,38 @@ test("clock flags, wide text and expansion limits preserve display intent", () =
   h.emit("session_shutdown");
 });
 
+test("unstarted aborted batch results do not invent timed calls", () => {
+  const h = harness("json");
+  h.emit("agent_start");
+  h.emit("tool_execution_start", { toolCallId: "started", toolName: "bash" });
+  h.emit("tool_execution_end", { toolCallId: "started", toolName: "bash", isError: true });
+  h.emit("message_end", { message: { role: "toolResult", toolCallId: "unstarted", toolName: "read", isError: true, content: [{ type: "text", text: "Operation aborted" }] } });
+  const result = h.emit("turn_end", { entries: [], outcome: "aborted" });
+  assert.equal(result.entries[0].data.totalCalls, 1);
+  h.emit("agent_settled", { aborted: true });
+  assert.equal(h.entries[0].data.totalCalls, 1);
+  assert.equal(h.entries[0].data.outcome, "aborted");
+  h.emit("session_shutdown");
+});
+
+test("SDK reload session_start clears live state and restores persisted display settings", async () => {
+  const h = harness();
+  try {
+    await h.command("summary");
+    h.emit("tool_execution_start", { toolCallId: "old", toolName: "bash" });
+    assert.equal(h.lines().length, 1);
+    h.emit("session_start");
+    assert.deepEqual(h.lines(), []);
+    h.emit("agent_settled");
+    assert.equal(h.entries.length, 1, "reload must not persist the discarded run");
+    h.emit("tool_execution_start", { toolCallId: "new", toolName: "read" });
+    h.emit("agent_settled");
+    assert.equal(h.entries[1].data.totalCalls, 1);
+    assert.equal(h.render(h.entries[1].data), undefined, "summary mode survives reload");
+    assert.match(h.render(h.entries[2].data), /Run finished/);
+  } finally { h.emit("session_shutdown"); }
+});
+
 test("successful retry replaces an earlier error outcome", () => {
   const h = harness();
   try {
