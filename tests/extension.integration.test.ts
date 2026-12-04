@@ -152,7 +152,6 @@ test("invalid locale and timezone fall back safely; live text strips terminal co
   } finally { h.emit("session_shutdown"); }
 });
 
-
 test("explicit abort is retained when Pi skips agent_before_settle", () => {
   const h = harness();
   try {
@@ -189,7 +188,8 @@ test("continuations, retries and compaction do not finalize or reset a running t
   h.emit("compaction_end", { reason: "overflow", aborted: false, willRetry: true });
   h.emit("agent_before_settle", { outcome: "error" });
   h.emit("agent_start");
-  h.emit("message_start", { message: { role: "user" } }); // queued input in the same unsettled run
+  // A queued prompt can add another user message without starting a new run.
+  h.emit("message_start", { message: { role: "user" } });
   h.emit("tool_execution_start", { toolCallId: "two", toolName: "read" });
   h.emit("tool_execution_end", { toolCallId: "two", toolName: "read", isError: false });
   const second = h.emit("turn_end", { entries: [], outcome: "completed" });
@@ -303,7 +303,20 @@ test("unstarted aborted batch results do not invent timed calls", () => {
   h.emit("agent_settled", { aborted: true });
   assert.equal(h.entries[0].data.totalCalls, 1);
   assert.equal(h.entries[0].data.outcome, "aborted");
-  h.emit("session_shutdown");
+  // Terminal loss settles the aborted turn before Pi emits shutdown.
+  h.emit("session_shutdown", { reason: "quit" });
+  assert.deepEqual(h.entries.map(({ customType, data }) => [customType, data.kind, data.outcome]),
+    [["display-time", "run", "aborted"]], "shutdown must not append a second summary");
+});
+
+test("shutdown clears pending live work without inventing history", () => {
+  const h = harness();
+  h.emit("tool_execution_start", { toolCallId: "pending", toolName: "read" });
+  assert.equal(h.lines().length, 1);
+  h.emit("session_shutdown", { reason: "quit" });
+  assert.deepEqual(h.lines(), []);
+  h.emit("agent_settled", { aborted: true });
+  assert.deepEqual(h.entries, []);
 });
 
 test("SDK reload session_start clears live state and restores persisted display settings", async () => {

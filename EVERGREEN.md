@@ -31,14 +31,19 @@ provider payload hooks, compaction, and actionable settlement continuation.
 
 ## Weak points
 Final settlement differs from `agent_end`: retries, compaction, and continuations
-must not split totals. Final abort flags must override earlier completed outcomes.
+must not split totals. Pi 1.8.0 can also queue a same-tick competing prompt into
+that run via `streamingBehavior`; a later user message must not restart timing.
+Final abort flags must override earlier completed outcomes. On terminal loss,
+Pi has up to five seconds to save the aborted turn and emit `session_shutdown`.
+Settlement writes the timing summary; shutdown only clears live state.
 Session replacement/tree navigation and SDK reload's `session_start` must clear
 live state and restore branch mode. Unstarted Esc-aborted calls have persisted
 results but no execution timing; they must not invent timed calls. Widget renders
 create fresh arrays and never mutate TUI-owned cached/readonly render arrays.
 Live state cannot survive restart. Large batches create one line per active call.
-Interactive terminal repainting, real transport retries/overflow, RPC transport,
-and in-process session replacement are not covered by the CLI e2e test.
+Interactive terminal repainting and terminal loss, real transport retries/overflow,
+same-tick SDK prompt admission, RPC transport, and in-process session replacement
+are not covered by the CLI e2e test.
 
 ## Tests
 `npm run test:evergreen` refreshes Pi dev packages to npm latest, typechecks,
